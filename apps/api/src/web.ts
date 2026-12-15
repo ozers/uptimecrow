@@ -116,9 +116,17 @@ export function looksLikeAsset(urlPath: string): boolean {
 // so it can be tested. `$uri/` is deliberately absent: nginx answers that with a
 // 301 to a trailing slash, which fights the canonical URLs and the sitemap.
 //
-// Returns the file to serve, or "/index.html" for the SPA fallback.
-export function resolveStaticPath(urlPath: string, files: Set<string>): string {
-  const clean = decodeURIComponent(urlPath.split("?")[0]);
+// Returns the file to serve, "/index.html" for the SPA fallback, or null when
+// the path is not valid percent-encoding (scanners send things like /%c0%ae).
+// decodeURIComponent throws a URIError on those, which used to surface as a 500
+// with a stack trace for every probe.
+export function resolveStaticPath(urlPath: string, files: Set<string>): string | null {
+  let clean: string;
+  try {
+    clean = decodeURIComponent(urlPath.split("?")[0]);
+  } catch {
+    return null;
+  }
 
   // Path traversal and NUL bytes never reach the filesystem. serveStatic
   // guards too; this keeps the rule visible where the routing lives.
@@ -167,6 +175,7 @@ export function mountWebApp(app: Hono): boolean {
   app.get("*", async (c, next) => {
     const reqPath = c.req.path;
     const target = resolveStaticPath(reqPath, files);
+    if (target === null) return c.text("Bad request", 400);
     const missing = target === "/index.html" && !files.has(reqPath);
 
     // A missing file gets a real 404 instead of the HTML shell.

@@ -48,6 +48,12 @@ describe("resolveStaticPath", () => {
     expect(resolveStaticPath("/%2e%2e/%2e%2e/etc/passwd", FILES)).toBe("/index.html");
     expect(resolveStaticPath("/foo\0.html", FILES)).toBe("/index.html");
   });
+
+  it("rejects malformed percent-encoding instead of throwing", () => {
+    expect(resolveStaticPath("/%c0%ae%c0%ae/etc/passwd", FILES)).toBeNull();
+    expect(resolveStaticPath("/%E0%A4%A", FILES)).toBeNull();
+    expect(resolveStaticPath("/100%", FILES)).toBeNull();
+  });
 });
 
 describe("cacheControlFor", () => {
